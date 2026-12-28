@@ -27,6 +27,7 @@ spec:
               value: mongodb://tasks:$(MONGO_PASSWORD)@mongo:27017/tasks?authSource=admin
           readinessProbe:
             httpGet: { path: /api/health, port: 3000 }
+            timeoutSeconds: 3
             periodSeconds: 5
           livenessProbe:
             tcpSocket: { port: 3000 }

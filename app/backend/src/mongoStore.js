@@ -5,9 +5,10 @@ const { MongoClient, ObjectId } = require('mongodb');
 const toTask = ({ _id, ...rest }) => ({ id: _id.toString(), ...rest });
 const toId = (id) => (ObjectId.isValid(id) ? new ObjectId(id) : null);
 
-async function connectMongo(uri) {
-  const client = new MongoClient(uri, { serverSelectionTimeoutMS: 3000 });
-  await client.connect();
+// Connects on first use and reconnects by itself, so the API can start before the database.
+// Until then /api/health answers 503 and Kubernetes sends no visitors to this pod.
+function createMongoStore(uri) {
+  const client = new MongoClient(uri, { serverSelectionTimeoutMS: 2000 });
   const db = client.db();
   const tasks = db.collection('tasks');
 
@@ -45,4 +46,4 @@ async function connectMongo(uri) {
   };
 }
 
-module.exports = { connectMongo };
+module.exports = { createMongoStore };
