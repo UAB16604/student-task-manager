@@ -112,4 +112,4 @@ filters.forEach((button) =>
 );
 
 form.elements.dueDate.value = isoToday();
-run(async () => {});
+await run(async () => {});
