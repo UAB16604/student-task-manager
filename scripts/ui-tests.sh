@@ -7,6 +7,9 @@ MONGO_PASSWORD="$(openssl rand -hex 16)"
 export MONGO_PASSWORD
 trap 'docker compose down --volumes --remove-orphans' EXIT
 
+# Start the backend before the database, as can happen after a reboot. It must recover by itself.
+docker compose up --detach --no-build --no-deps backend
+sleep 6
 docker compose up --detach --no-build --wait --wait-timeout 180
 docker run --rm --ipc=host --user "$(id -u):$(id -g)" \
   --network "${COMPOSE_PROJECT_NAME}_default" \
