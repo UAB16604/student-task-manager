@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: Unit tests
-        run: docker build --target test --tag test app/backend && docker run --rm test
+        run: bash scripts/unit-tests.sh
       - name: Build images
         run: docker compose build
       - name: Trivy scan
