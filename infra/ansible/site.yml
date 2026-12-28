@@ -1,0 +1,21 @@
+# Run on the CI server, which reaches the others over the private network.
+- name: All servers
+  hosts: all
+  become: true
+  strategy: free
+  roles: [common]
+
+- name: CI server (Jenkins and SonarQube)
+  hosts: ci
+  become: true
+  roles: [ci]
+
+- name: App server (Docker Compose and Kubernetes)
+  hosts: app
+  become: true
+  roles: [app]
+
+- name: Monitoring server (Prometheus, Grafana and Alertmanager)
+  hosts: monitoring
+  become: true
+  roles: [monitoring]

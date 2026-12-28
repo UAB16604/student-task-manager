@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      MONGO_PASSWORD: only-needed-to-read-the-compose-file
+    steps:
+      - uses: actions/checkout@v6
+      - name: Unit tests
+        run: docker build --target test --tag test app/backend && docker run --rm test
+      - name: Build images
+        run: docker compose build
+      - name: Trivy scan
+        run: |
+          bash scripts/scan-image.sh local/task-backend:latest trivy-backend.txt
+          bash scripts/scan-image.sh local/task-frontend:latest trivy-frontend.txt
+      - name: Playwright UI tests
+        run: bash scripts/ui-tests.sh
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: reports
+          path: |
+            trivy-*.txt
+            tests/ui/results/
+
+  infrastructure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: hashicorp/setup-terraform@v3
+      - name: Check Terraform
+        working-directory: infra/terraform
+        run: terraform fmt -check && terraform init -backend=false -input=false && terraform validate
+      - name: Check Ansible
+        run: pipx install --include-deps ansible && cd infra/ansible && ansible-playbook --syntax-check -i localhost, site.yml
