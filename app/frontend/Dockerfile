@@ -1,7 +1,4 @@
-FROM nginxinc/nginx-unprivileged:1.31.7-alpine-slim
-USER root
-RUN apk upgrade --no-cache
-USER 101
+FROM nginxinc/nginx-unprivileged:1.23-alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY public /usr/share/nginx/html
 EXPOSE 8080
