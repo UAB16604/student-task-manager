@@ -30,6 +30,18 @@ test('health reports the database', async () => {
   assert.deepEqual(await res.json(), { status: 'ok', database: 'connected' });
 });
 
+test('health answers 503 while the database is away', async () => {
+  const { createMongoStore } = require('../src/mongoStore');
+  const store = createMongoStore('mongodb://127.0.0.1:1/tasks');
+  const app = createApp(store).listen(0);
+  await new Promise((resolve) => app.once('listening', resolve));
+  const res = await fetch(`http://127.0.0.1:${app.address().port}/api/health`);
+  assert.equal(res.status, 503);
+  assert.deepEqual(await res.json(), { status: 'unavailable', database: 'disconnected' });
+  await new Promise((resolve) => app.close(resolve));
+  await store.close();
+});
+
 test('a task can be added, completed and deleted', async () => {
   const created = await (await send('POST', '/api/tasks', sample)).json();
   assert.equal(created.title, sample.title);
