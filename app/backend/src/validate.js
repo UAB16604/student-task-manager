@@ -20,7 +20,6 @@ function parseTask(body) {
   if (!title) return { error: 'Title is required (120 characters at most).' };
 
   const subject = cleanText(body.subject, 40);
-  if (!subject) return { error: 'Subject is required (40 characters at most).' };
 
   if (!isRealDate(body.dueDate)) return { error: 'Due date must look like 2026-12-31.' };
 
