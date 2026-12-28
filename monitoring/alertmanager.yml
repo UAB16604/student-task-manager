@@ -1,0 +1,9 @@
+route:
+  receiver: web-page
+  group_by: [alertname]
+  group_wait: 10s
+  repeat_interval: 4h
+
+# Alerts are shown on the Alertmanager page. Add email_configs here to also get emails.
+receivers:
+  - name: web-page
