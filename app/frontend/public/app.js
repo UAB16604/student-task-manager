@@ -60,7 +60,7 @@ function row(task) {
 
 function render() {
   const open = tasks.filter((t) => !t.done).length;
-  const shown = tasks.filter((t) => filter === 'all' || t.done === (filter === 'done'));
+  const shown = tasks.filter((t) => filter === 'all' || t.done !== (filter === 'done'));
 
   list.replaceChildren(...shown.map(row));
   summary.textContent = `${open} to do, ${tasks.length - open} done`;
