@@ -20,8 +20,7 @@ pipeline {
   stages {
     stage('Unit Tests') {
       steps {
-        sh 'docker build --target test --tag task-backend-test app/backend'
-        sh 'docker run --rm task-backend-test'
+        sh 'bash scripts/unit-tests.sh'
       }
     }
 
