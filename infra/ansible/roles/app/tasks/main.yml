@@ -1,0 +1,59 @@
+- name: Install kubectl and Minikube
+  ansible.builtin.get_url:
+    url: "{{ item.url }}"
+    dest: "/usr/local/bin/{{ item.name }}"
+    checksum: "sha256:{{ item.url }}.sha256"
+    mode: "0755"
+  loop:
+    - { name: kubectl, url: "https://dl.k8s.io/release/v1.38.0/bin/linux/amd64/kubectl" }
+    - { name: minikube, url: "https://storage.googleapis.com/minikube/releases/v1.39.0/minikube-linux-amd64" }
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Start Kubernetes on every boot
+  ansible.builtin.template:
+    src: minikube.service.j2
+    dest: /etc/systemd/system/minikube.service
+    mode: "0644"
+
+- name: Start Kubernetes (takes a few minutes the first time)
+  ansible.builtin.systemd_service:
+    name: minikube
+    state: started
+    enabled: true
+    daemon_reload: true
+
+- name: Copy the app
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../{{ item }}"
+    dest: /opt/task-manager/
+    mode: preserve
+  loop: [docker-compose.yml, app]
+
+- name: Make the database password once
+  ansible.builtin.shell: umask 077; echo "MONGO_PASSWORD=$(openssl rand -hex 24)" > /opt/task-manager/.env
+  args:
+    creates: /opt/task-manager/.env
+
+- name: Run the app with Docker Compose
+  ansible.builtin.shell: docker compose up -d --build --wait 2>&1
+  args:
+    chdir: /opt/task-manager
+  register: app_start
+  changed_when: "'Started' in app_start.stdout"
+
+- name: Check that the website and the API answer
+  ansible.builtin.uri:
+    url: "http://localhost:8080{{ item }}"
+  loop: ["/", "/api/health"]
+
+- name: Start cAdvisor (container metrics)
+  ansible.builtin.shell: |
+    docker inspect cadvisor >/dev/null 2>&1 && exit 0
+    docker run -d --name cadvisor --restart unless-stopped --privileged --device /dev/kmsg -p 8085:8080 \
+      -v /:/rootfs:ro -v /var/run:/var/run:ro -v /sys:/sys:ro -v /var/lib/docker/:/var/lib/docker:ro \
+      -v /var/lib/containerd/:/var/lib/containerd:ro -v /dev/disk/:/dev/disk:ro \
+      ghcr.io/google/cadvisor:v0.62.0 --docker_only=true --housekeeping_interval=15s
+    echo started
+  register: cadvisor
+  changed_when: "'started' in cadvisor.stdout"

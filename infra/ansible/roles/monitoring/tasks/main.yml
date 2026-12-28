@@ -1,0 +1,35 @@
+- name: Copy the monitoring stack
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../monitoring/"
+    dest: /opt/monitoring/
+    mode: "0644"
+    directory_mode: "0755"
+  register: stack
+
+- name: Tell Prometheus which servers to watch
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: /opt/monitoring/prometheus.yml
+    mode: "0644"
+  register: targets
+
+- name: Make the Grafana admin password once
+  ansible.builtin.shell: umask 077; echo "GF_SECURITY_ADMIN_PASSWORD=$(openssl rand -hex 16)" > /opt/monitoring/.env
+  args:
+    creates: /opt/monitoring/.env
+
+- name: Start the monitoring stack
+  ansible.builtin.shell: docker compose up -d {{ '--force-recreate' if stack.changed or targets.changed else '' }} 2>&1
+  args:
+    chdir: /opt/monitoring
+  register: monitoring_start
+  changed_when: "'Started' in monitoring_start.stdout"
+
+- name: Wait for Grafana and Prometheus
+  ansible.builtin.uri:
+    url: "{{ item }}"
+  loop: ["http://localhost:3000/api/health", "http://localhost:9090/-/ready"]
+  register: monitoring_up
+  until: monitoring_up.status == 200
+  retries: 30
+  delay: 4

@@ -1,0 +1,108 @@
+- name: Give SonarQube the memory maps it needs
+  ansible.posix.sysctl:
+    name: vm.max_map_count
+    value: "524288"
+    sysctl_file: /etc/sysctl.d/90-sonarqube.conf
+
+- name: Create the Jenkins home folder
+  ansible.builtin.file:
+    path: /var/jenkins_home
+    state: directory
+    owner: "1000"
+    group: "1000"
+    mode: "0755"
+
+- name: Copy the CI stack
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../ci/"
+    dest: /opt/ci/
+    mode: preserve
+
+- name: Make the key that Jenkins uses to deploy
+  ansible.builtin.shell: |
+    ssh-keygen -q -t ed25519 -N '' -C jenkins-deploy -f /opt/ci/deploy_key
+    chown 1000:1000 /opt/ci/deploy_key
+  args:
+    creates: /opt/ci/deploy_key
+
+- name: Read the public half of that key
+  ansible.builtin.slurp:
+    src: /opt/ci/deploy_key.pub
+  register: deploy_key
+
+- name: Allow Jenkins on the app server
+  ansible.posix.authorized_key:
+    user: ubuntu
+    key: "{{ deploy_key.content | b64decode }}"
+  delegate_to: app
+
+- name: Make the admin passwords once
+  ansible.builtin.shell: |
+    umask 077
+    { echo "JENKINS_ADMIN_PASSWORD=$(openssl rand -hex 16)"; echo "SONAR_ADMIN_PASSWORD=Aa1!$(openssl rand -hex 16)"; } > /opt/ci/passwords.env
+  args:
+    creates: /opt/ci/passwords.env
+
+- name: Start SonarQube
+  ansible.builtin.shell: |
+    touch .env
+    DOCKER_GID=$(stat -c %g /var/run/docker.sock) docker compose up -d sonarqube 2>&1
+  args:
+    chdir: /opt/ci
+  register: sonar_start
+  changed_when: "'Started' in sonar_start.stdout"
+
+- name: Wait for SonarQube
+  ansible.builtin.uri:
+    url: http://localhost:9000/api/system/status
+  register: sonar_status
+  until: sonar_status.json.status | default('') == 'UP'
+  retries: 60
+  delay: 5
+
+- name: Set the SonarQube password and make a token for Jenkins
+  ansible.builtin.shell: |
+    set -eu; umask 077; . ./passwords.env
+    api=http://localhost:9000/api
+    curl -fsS -u admin:admin -X POST "$api/users/change_password" \
+      --data-urlencode login=admin --data-urlencode previousPassword=admin --data-urlencode "password=$SONAR_ADMIN_PASSWORD"
+    curl -fsS -u "admin:$SONAR_ADMIN_PASSWORD" -X POST "$api/user_tokens/generate" -d name=jenkins \
+      | python3 -c 'import json,sys; print("SONAR_TOKEN=" + json.load(sys.stdin)["token"])' > sonar_token.tmp
+    mv sonar_token.tmp sonar_token.env
+  args:
+    chdir: /opt/ci
+    creates: /opt/ci/sonar_token.env
+    executable: /bin/bash
+  no_log: true
+
+- name: Write the settings for Jenkins
+  ansible.builtin.shell: |
+    umask 077
+    { grep JENKINS_ passwords.env; cat sonar_token.env
+      echo "AWS_REGION={{ aws_region }}"
+      echo "REGISTRY={{ registry }}"
+      echo "APP_HOST={{ hostvars.app.ansible_host }}"
+      echo "REPO_URL={{ repo_url }}"
+    } > .env.new
+    cmp -s .env.new .env && { rm .env.new; exit 0; }
+    mv .env.new .env; echo changed
+  args:
+    chdir: /opt/ci
+  register: jenkins_env
+  changed_when: "'changed' in jenkins_env.stdout"
+
+- name: Start Jenkins
+  ansible.builtin.shell: |
+    DOCKER_GID=$(stat -c %g /var/run/docker.sock) docker compose up -d --build 2>&1
+  args:
+    chdir: /opt/ci
+  register: jenkins_start
+  changed_when: "'Started' in jenkins_start.stdout"
+
+- name: Wait for Jenkins
+  ansible.builtin.uri:
+    url: http://localhost:8080/login
+  register: jenkins_up
+  until: jenkins_up.status == 200
+  retries: 40
+  delay: 5
