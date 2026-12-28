@@ -1,0 +1,18 @@
+node_modules/
+tests/ui/results/
+.env
+.scannerwork/
+trivy-*.txt
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+
+# Written by Terraform for Ansible
+infra/ansible/inventory.ini
+
+# Keys
+*.pem
+id_*
