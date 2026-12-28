@@ -1,16 +1,33 @@
 'use strict';
 
+const { setTimeout: sleep } = require('node:timers/promises');
 const { MongoClient, ObjectId } = require('mongodb');
 
 const toTask = ({ _id, ...rest }) => ({ id: _id.toString(), ...rest });
 const toId = (id) => (ObjectId.isValid(id) ? new ObjectId(id) : null);
 
-// Connects on first use and reconnects by itself, so the API can start before the database.
-// Until then /api/health answers 503 and Kubernetes sends no visitors to this pod.
+// The API can start before the database, for example after a server restart.
+// Until the database answers, /api/health returns 503 and Kubernetes sends no visitors here.
 function createMongoStore(uri) {
   const client = new MongoClient(uri, { serverSelectionTimeoutMS: 2000 });
   const db = client.db();
   const tasks = db.collection('tasks');
+  let closed = false;
+
+  // MongoClient reconnects after a lost connection, but not when the very first one fails.
+  async function connect() {
+    while (!closed) {
+      try {
+        await client.connect();
+        console.log('Connected to the database');
+        return;
+      } catch (err) {
+        console.error('Waiting for the database:', err.message);
+        await sleep(2000, undefined, { ref: false });
+      }
+    }
+  }
+  connect().catch(console.error);
 
   return {
     async ping() {
@@ -42,7 +59,10 @@ function createMongoStore(uri) {
       const { deletedCount } = await tasks.deleteOne({ _id });
       return deletedCount === 1;
     },
-    close: () => client.close(),
+    close() {
+      closed = true;
+      return client.close();
+    },
   };
 }
 
