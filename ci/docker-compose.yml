@@ -1,0 +1,33 @@
+name: ci
+
+services:
+  jenkins:
+    build: jenkins
+    image: task-jenkins
+    env_file: [.env]
+    ports: ["8080:8080"]
+    group_add: ["${DOCKER_GID}"]
+    volumes:
+      # Same path inside and outside, so containers started by a build can mount its workspace.
+      - /var/jenkins_home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./deploy_key:/run/secrets/deploy_key:ro
+    restart: unless-stopped
+
+  sonarqube:
+    image: sonarqube:26.12.0.136340-community
+    environment:
+      SONAR_FORCEAUTHENTICATION: "false"
+      SONAR_WEB_JAVAOPTS: "-Xmx512m"
+      SONAR_CE_JAVAOPTS: "-Xmx512m"
+    ports: ["9000:9000"]
+    ulimits:
+      nofile: 65536
+    volumes:
+      - sonar-data:/opt/sonarqube/data
+      - sonar-extensions:/opt/sonarqube/extensions
+    restart: unless-stopped
+
+volumes:
+  sonar-data:
+  sonar-extensions:
