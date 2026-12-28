@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Student Task Manager</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <div class="wrap bar">
+      <h1>Student Task Manager</h1>
+      <p id="summary" role="status">Loading tasks</p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <form id="add" autocomplete="off">
+      <label class="wide">Task
+        <input name="title" maxlength="120" required placeholder="Finish lab report">
+      </label>
+      <label>Subject
+        <input name="subject" maxlength="40" required placeholder="DevOps" list="subjects">
+      </label>
+      <label>Due date
+        <input name="dueDate" type="date" required>
+      </label>
+      <button type="submit">Add task</button>
+      <datalist id="subjects"></datalist>
+    </form>
+    <p id="error" role="alert" hidden></p>
+
+    <div class="filters" role="group" aria-label="Show tasks">
+      <button type="button" data-filter="all" aria-pressed="true">All</button>
+      <button type="button" data-filter="open" aria-pressed="false">To do</button>
+      <button type="button" data-filter="done" aria-pressed="false">Done</button>
+    </div>
+
+    <ul id="tasks" aria-label="Tasks"></ul>
+    <p id="empty" hidden></p>
+  </main>
+
+  <script src="app.js" type="module"></script>
+</body>
+</html>
